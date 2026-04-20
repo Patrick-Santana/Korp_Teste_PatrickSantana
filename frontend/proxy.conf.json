@@ -1,0 +1,16 @@
+{
+  "/inventory": {
+    "target": "http://localhost:8081",
+    "pathRewrite": {"^/inventory": ""},
+    "changeOrigin": true,
+    "secure": false,
+    "logLevel": "info"
+  },
+  "/billing": {
+    "target": "http://localhost:8082",
+    "pathRewrite": {"^/billing": ""},
+    "changeOrigin": true,
+    "secure": false,
+    "logLevel": "info"
+  }
+}

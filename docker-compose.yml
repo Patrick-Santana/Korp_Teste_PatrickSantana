@@ -1,0 +1,95 @@
+version: '3.9'
+
+services:
+  # ────────────────────────────────────────────────────
+  # DATABASES
+  # ────────────────────────────────────────────────────
+  postgres-inventory:
+    image: postgres:16-alpine
+    container_name: postgres-inventory
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: inventory_user
+      POSTGRES_PASSWORD: inventory_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - pg-inventory-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory_user -d inventory_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-billing:
+    image: postgres:16-alpine
+    container_name: postgres-billing
+    environment:
+      POSTGRES_DB: billing_db
+      POSTGRES_USER: billing_user
+      POSTGRES_PASSWORD: billing_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg-billing-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U billing_user -d billing_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ────────────────────────────────────────────────────
+  # MICROSERVICES
+  # ────────────────────────────────────────────────────
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8081:8081"
+    environment:
+      - DATABASE_URL=postgres://inventory_user:inventory_pass@postgres-inventory:5432/inventory_db?sslmode=disable
+      - PORT=8081
+      - ENV=production
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+    restart: on-failure
+
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: billing-service
+    ports:
+      - "8082:8082"
+    environment:
+      - DATABASE_URL=postgres://billing_user:billing_pass@postgres-billing:5432/billing_db?sslmode=disable
+      - PORT=8082
+      - INVENTORY_SERVICE_URL=http://inventory-service:8081
+      - ENV=production
+    depends_on:
+      postgres-billing:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
+    restart: on-failure
+
+  # ────────────────────────────────────────────────────
+  # FRONTEND
+  # ────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - inventory-service
+      - billing-service
+
+volumes:
+  pg-inventory-data:
+  pg-billing-data:
